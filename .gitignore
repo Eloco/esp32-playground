@@ -1,0 +1,11 @@
+# generated in CI, published through Pages — keep the repo clean
+public/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+
+# data lives on the single-commit `data` branch, never on main
+/data/
+.commit-msg
+.changed

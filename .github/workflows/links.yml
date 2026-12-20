@@ -1,0 +1,54 @@
+name: links
+
+# Weekly reachability report over the newest slice of the index.
+# Deliberately not a gate: a dead link is information, not a reason to stop
+# publishing. Only push/schedule noise is avoided by running once a week.
+
+on:
+  schedule:
+    - cron: "43 3 * * 1"      # Mondays 03:43 UTC
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "how many newest items to probe"
+        default: "300"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore snapshot from data branch
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch -q --depth=1 origin data
+            git checkout FETCH_HEAD -- data
+          else
+            mkdir -p data
+          fi
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Probe links
+        run: |
+          python3 scripts/check_links.py \
+            --limit "${{ github.event.inputs.limit || '300' }}" \
+            --out report/links.csv
+
+      - name: Summary
+        if: always()
+        run: cat report/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: links-report
+          path: report/
+          retention-days: 30

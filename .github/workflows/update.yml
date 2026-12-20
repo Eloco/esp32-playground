@@ -1,0 +1,102 @@
+name: update
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours, off the top of the hour
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.run.outputs.changed }}
+    permissions:
+      contents: write      # force-push the single-commit data branch
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # The code branch carries no data. The previous snapshot lives on the
+      # `data` branch, which is rewritten to one commit on every run.
+      - name: Restore previous snapshot from data branch
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch -q --depth=1 origin data
+            git checkout FETCH_HEAD -- data
+          else
+            mkdir -p data
+          fi
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Collect, guard and render
+        id: run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 update.py
+          echo "changed=$(cat .changed 2>/dev/null || echo 1)" >> "$GITHUB_OUTPUT"
+
+      # Independently re-check the snapshot that is about to be published.
+      # update.py sanitises as it collects; this step makes the rule visible
+      # and fails the run if a hard rule was somehow bypassed.
+      - name: Snapshot rules
+        run: python3 -m playground.validate
+
+      # Rewrite `data` as a single commit: no growing history, no binary bloat.
+      # `data/history.jsonl` (last 30 days of counts) is the only memory kept.
+      # Skipped when the index fingerprint did not move — that is what makes
+      # several scheduled attempts a day cheap.
+      - name: Publish data branch
+        if: steps.run.outputs.changed == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          mkdir -p "$work/data"
+          cp data/items.json data/status.json "$work/data/"
+          if [ -f data/translations.json ]; then cp data/translations.json "$work/data/"; fi
+          if [ -f data/history.jsonl ]; then cp data/history.jsonl "$work/data/"; fi
+
+          # The branch page used to open on a bare directory listing, which
+          # reads as "everything is gone". Give it an actual landing page.
+          cp "$GITHUB_WORKSPACE/docs/data-branch.md" "$work/README.md"
+
+          cd "$work"
+          git init -q -b data
+          git config user.name  "esp32-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -F "$GITHUB_WORKSPACE/.commit-msg"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:data
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    # A run whose fingerprint did not move rewrites nothing; deploying the same
+    # bytes again just burns a Pages build. Manual runs still deploy so that a
+    # template/style change can be pushed without touching the data.
+    if: needs.build.outputs.changed == '1' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
