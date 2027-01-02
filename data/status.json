@@ -1,0 +1,34 @@
+{
+ "generated_at": "2027-01-02T06:40:16Z",
+ "fingerprint": "b606b916da6bc3e21f8094b6058badfda49f9b92",
+ "level": 3,
+ "level_code": "CARNIVAL",
+ "level_en": "Carnival",
+ "level_zh": "狂欢",
+ "level_ja": "お祭り",
+ "level_ar": "كرنفال",
+ "level_ru": "Карнавал",
+ "heat": 10.0,
+ "fresh_count": 52,
+ "total_count": 1922,
+ "categories": {
+  "radio": 641,
+  "display": 410,
+  "home": 385,
+  "misc": 372,
+  "security": 251,
+  "input": 196,
+  "audio": 189,
+  "vision": 160,
+  "robot": 120,
+  "wearable": 109,
+  "systems": 99,
+  "handheld": 73,
+  "retro": 59
+ },
+ "delta": {
+  "added": 69,
+  "updated": 1853,
+  "removed": 32
+ }
+}
